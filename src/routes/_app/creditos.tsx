@@ -24,6 +24,8 @@ function CreditosPage() {
   const [clientName, setClientName] = useState("");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tipo, setTipo] = useState("Todos");
+  const [mes, setMes] = useState("");
 
   function reload() {
     creditSummary().then(setSummary).catch(() => {});
@@ -55,6 +57,24 @@ function CreditosPage() {
       setBusy(false);
     }
   }
+
+  const tipos = ["Todos", "Gerado", "Utilizado", "Outra fonte", "Saldo inicial"] as const;
+  const mesesNome = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  function tipoDe(r: HubgovEntry) {
+    if (r.source === "inicial") return "Saldo inicial";
+    if (r.source === "externa") return "Outra fonte";
+    return r.kind === "generated" ? "Gerado" : "Utilizado";
+  }
+  function mesKey(iso: string) {
+    return String(iso || "").slice(0, 7);
+  }
+  function mesLabel(key: string) {
+    const [y, m] = key.split("-");
+    const nome = mesesNome[Number(m) - 1];
+    return nome && y ? `${nome} de ${y}` : key;
+  }
+  const meses = [...new Set(rows.map((r) => mesKey(r.createdAt)).filter((k) => /^\d{4}-\d{2}$/.test(k)))].sort().reverse();
+  const visiveis = rows.filter((r) => (tipo === "Todos" || tipoDe(r) === tipo) && (!mes || mesKey(r.createdAt) === mes));
 
   return (
     <div>
@@ -116,9 +136,35 @@ function CreditosPage() {
         </Card>
       </div>
       <Card>
+        <CardContent className="flex flex-wrap items-center gap-2 border-b border-border py-4">
+          <span className="mr-1 text-sm text-muted-foreground">Conferir por tipo</span>
+          {tipos.map((t) => (
+            <Button key={t} type="button" size="sm" variant={tipo === t ? "default" : "outline"} onClick={() => setTipo(t)}>
+              {t}
+            </Button>
+          ))}
+          <label className="ml-2 text-sm text-muted-foreground" htmlFor="mes-credito">
+            Mês
+          </label>
+          <select
+            id="mes-credito"
+            className="h-9 rounded-md border border-border bg-card px-3 text-sm"
+            value={mes}
+            onChange={(e) => setMes(e.target.value)}
+          >
+            <option value="">Todos os meses</option>
+            {meses.map((k) => (
+              <option key={k} value={k}>
+                {mesLabel(k)}
+              </option>
+            ))}
+          </select>
+        </CardContent>
         <CardContent className="overflow-x-auto p-0">
-          {rows.length === 0 ? (
-            <p className="px-5 py-10 text-sm text-muted-foreground">Nenhum movimento de crédito ainda.</p>
+          {visiveis.length === 0 ? (
+            <p className="px-5 py-10 text-sm text-muted-foreground">
+              {rows.length === 0 ? "Nenhum movimento de crédito ainda." : "Nenhuma transação neste filtro."}
+            </p>
           ) : (
             <table className="w-full min-w-[640px] text-sm">
               <thead>
@@ -131,19 +177,11 @@ function CreditosPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {visiveis.map((r) => (
                   <tr key={r.id} className="border-b border-border last:border-0">
                     <td className="px-5 py-3">{formatDateBR(r.createdAt)}</td>
                     <td className="px-3 py-3">
-                      <Badge variant={r.kind === "generated" ? "ok" : "warn"}>
-                        {r.source === "inicial"
-                          ? "Saldo inicial"
-                          : r.source === "externa"
-                            ? "Outra fonte"
-                            : r.kind === "generated"
-                              ? "Gerado"
-                              : "Utilizado"}
-                      </Badge>
+                      <Badge variant={r.kind === "generated" ? "ok" : "warn"}>{tipoDe(r)}</Badge>
                     </td>
                     <td className="px-3 py-3 font-mono text-xs">{r.nfNumber || "—"}</td>
                     <td className="px-3 py-3">{r.clientName || "—"}</td>

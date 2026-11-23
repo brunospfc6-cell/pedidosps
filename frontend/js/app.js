@@ -33,6 +33,12 @@ function dateBR(iso) {
   const [y, m, d] = String(iso).slice(0, 10).split("-");
   return y && m && d ? `${d}/${m}/${y}` : iso;
 }
+function mesCredito(key) {
+  const nomes = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const [y, m] = String(key || "").split("-");
+  const nome = nomes[Number(m) - 1];
+  return nome && y ? `${nome} de ${y}` : key;
+}
 function today() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -1083,8 +1089,16 @@ async function renderCredits() {
       <div class="card stat"><small>Utilizado</small><strong>${brl(d.summary.used)}</strong></div>
       <div class="card stat"><small>Disponível</small><strong>${brl(d.summary.remaining)}</strong></div>
     </div>
-    <div class="card"><div class="bd" style="padding:0;overflow:auto">
-      <table class="data"><thead><tr>
+    <div class="card"><div class="bd" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--border)">
+      <span class="muted">Conferir por tipo</span>
+      ${["Todos", "Gerado", "Utilizado", "Outra fonte", "Saldo inicial"].map((t) => `<button type="button" class="btn sm tipo-f ${t === "Todos" ? "primary" : "outline"}" data-tipo="${esc(t)}">${t}</button>`).join("")}
+      <label class="muted" for="mes-f" style="margin-left:8px">Mês</label>
+      <select id="mes-f">
+        <option value="">Todos os meses</option>
+        ${[...new Set((d.ledger || []).map((r) => String(r.created_at || "").slice(0, 7)).filter((k) => /^\d{4}-\d{2}$/.test(k)))].sort().reverse().map((k) => `<option value="${k}">${mesCredito(k)}</option>`).join("")}
+      </select>
+    </div><div class="bd" style="padding:0;overflow:auto">
+      <table class="data" id="cred-table"><thead><tr>
         <th>Data</th><th>Tipo</th><th>NF geradora</th><th>Pedido</th><th>Cliente</th><th class="num">Valor</th><th>Status</th>${admin ? "<th></th>" : ""}
       </tr></thead>
       <tbody>${(d.ledger || [])
@@ -1105,7 +1119,7 @@ async function renderCredits() {
                 <button class="btn outline sm hgcor" data-id="${r.id}" data-amt="${r.amount}" data-nf="${esc(r.nf_number || r.generated_nf || "")}">Corrigir</button>
               </div>`
             : "";
-          return `<tr>
+          return `<tr data-tipo="${esc(tipo)}" data-mes="${esc(String(r.created_at || "").slice(0, 7))}">
             <td>${dateBR(r.created_at)}</td>
             <td>${tipo}</td>
             <td class="mono">${esc(r.nf_number || r.generated_nf || "—")}</td>
@@ -1117,8 +1131,37 @@ async function renderCredits() {
           </tr>`;
         })
         .join("")}</tbody></table>
+      <p class="muted" id="tipo-vazio" style="display:none;padding:12px 16px">Nenhuma transação neste filtro.</p>
     </div></div>`);
   bindShell();
+  let filtroTipo = "Todos";
+  let filtroMes = "";
+  const aplicarCredito = () => {
+    let n = 0;
+    $$("#cred-table tbody tr[data-tipo]").forEach((tr) => {
+      const okTipo = filtroTipo === "Todos" || tr.dataset.tipo === filtroTipo;
+      const okMes = !filtroMes || tr.dataset.mes === filtroMes;
+      const show = okTipo && okMes;
+      tr.style.display = show ? "" : "none";
+      if (show) n++;
+    });
+    const empty = $("#tipo-vazio");
+    if (empty) empty.style.display = n ? "none" : "";
+  };
+  $$(".tipo-f").forEach((b) => {
+    b.onclick = () => {
+      filtroTipo = b.dataset.tipo || "Todos";
+      $$(".tipo-f").forEach((x) => {
+        x.classList.toggle("primary", x === b);
+        x.classList.toggle("outline", x !== b);
+      });
+      aplicarCredito();
+    };
+  });
+  $("#mes-f")?.addEventListener("change", () => {
+    filtroMes = $("#mes-f").value;
+    aplicarCredito();
+  });
   $("#ext-add")?.addEventListener("click", async () => {
     const btn = $("#ext-add");
     btn.disabled = true;

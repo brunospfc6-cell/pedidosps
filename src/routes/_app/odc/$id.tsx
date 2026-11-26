@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { downloadWord, odcDocumentHtml } from "@/lib/export-doc";
+import { useProfile } from "@/lib/profile-context";
 import { getPurchaseOrder } from "@/lib/server/orders";
 import type { PurchaseOrder } from "@/lib/types";
 import { formatDateBR } from "@/lib/utils";
@@ -17,12 +18,15 @@ export const Route = createFileRoute("/_app/odc/$id")({ component: OdcDetail });
 
 function OdcDetail() {
   const { id } = Route.useParams();
+  const profile = useProfile();
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
+  const [correcting, setCorrecting] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const fresh = await getPurchaseOrder({ data: { id: Number(id) } });
       setOrder(fresh);
+      setCorrecting(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao carregar");
     }
@@ -34,7 +38,7 @@ function OdcDetail() {
 
   if (!order) return <p className="text-sm text-muted-foreground">Carregando…</p>;
 
-  const locked = order.status === "enviado_pars" || order.status === "cancelado";
+  const locked = order.status === "cancelado" || (order.status === "enviado_pars" && !correcting);
   const pending = order.status === "pendente_envio";
   const cancelled = order.status === "cancelado";
   const orderNumber = order.number;
@@ -97,15 +101,22 @@ function OdcDetail() {
           <div>
             <p className="font-medium">Envio à PARS Confirmado</p>
             <p className="text-muted-foreground">
-              {order.sentAt
-                ? `Registrado em ${formatDateBR(order.sentAt.slice(0, 10))}. Esta ordem está bloqueada.`
-                : "Esta ordem está bloqueada e não pode mais ser alterada."}
+              {correcting
+                ? "Correção do administrador. Ao salvar, a ordem continua enviada à PARS."
+                : order.sentAt
+                  ? `Registrado em ${formatDateBR(order.sentAt.slice(0, 10))}. Esta ordem está bloqueada.`
+                  : "Esta ordem está bloqueada e não pode mais ser alterada."}
             </p>
+            {profile.role === "administrador" && !correcting ? (
+              <Button type="button" className="mt-3" onClick={() => setCorrecting(true)}>
+                Corrigir ordem
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}
 
-      <OdcForm existing={order} locked={locked} onUpdated={load} />
+      <OdcForm existing={order} locked={locked} correcting={correcting} onUpdated={load} />
     </div>
   );
 }

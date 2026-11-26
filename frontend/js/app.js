@@ -441,7 +441,9 @@ async function renderOdcForm(id) {
 }
 
 function drawOdc(o, suppliers, products, credits) {
-  const locked = o.status === "enviado_pars" || o.status === "cancelado";
+  const admin = me.role === "administrador";
+  const correcting = !!o._correcting && admin && o.status === "enviado_pars";
+  const locked = o.status === "cancelado" || (o.status === "enviado_pars" && !correcting);
   const gov = o.client_type === "governo";
   const items = o.items?.length ? o.items : [{}];
   app.innerHTML = shell(`
@@ -454,8 +456,10 @@ function drawOdc(o, suppliers, products, credits) {
         : ""
     }
     ${o.status === "cancelado" ? `<div class="banner danger"><div><strong>Ordem de Compra Cancelada</strong><p class="muted">Este pedido não pode mais ser alterado.</p></div></div>` : ""}
-    ${o.status === "enviado_pars" ? `<div class="banner"><div><strong>Envio à PARS Confirmado</strong><p class="muted">Esta ordem está bloqueada.</p>
-      <div class="row-actions" style="margin-top:8px"><a class="btn secondary" href="#/vendas/nova?odc=${o.id}">Pedido de Venda</a>
+    ${o.status === "enviado_pars" ? `<div class="banner"><div><strong>Envio à PARS Confirmado</strong><p class="muted">${correcting ? "Correção do administrador. Ao salvar, a ordem continua enviada à PARS." : "Esta ordem está bloqueada."}</p>
+      <div class="row-actions" style="margin-top:8px">
+      ${admin && !correcting ? `<button class="btn primary" id="correct" type="button">Corrigir ordem</button>` : ""}
+      <a class="btn secondary" href="#/vendas/nova?odc=${o.id}">Pedido de Venda</a>
       <a class="btn outline" href="/api/odc/${o.id}/word">Extrair Word</a></div></div></div>` : ""}
     <p class="muted">${gov ? "Cliente Governo · Gera e pode utilizar Crédito Pars" : "Cliente Privado · Não gera crédito · Pode utilizar Crédito Pars"}</p>
     <h1 style="margin:4px 0 18px">${o.id ? "Ordem de Compra " + esc(o.number) : "Nova Ordem de Compra"}</h1>
@@ -550,7 +554,7 @@ function drawOdc(o, suppliers, products, credits) {
         : ""
     }
     <div class="row-actions" style="padding-bottom:40px">
-      ${locked ? (o.id ? `<a class="btn outline" href="/api/odc/${o.id}/word">Extrair Word</a>` : "") : `
+      ${correcting ? `<button class="btn primary" id="save-correct" type="button">Salvar correção</button>` : locked ? (o.id ? `<a class="btn outline" href="/api/odc/${o.id}/word">Extrair Word</a>` : "") : `
         <button class="btn outline" id="draft">Salvar Rascunho</button>
         <button class="btn primary" id="fin">Finalizar</button>
       `}
@@ -639,7 +643,7 @@ function drawOdc(o, suppliers, products, credits) {
       form.client_phone.value = c.phone || "";
     } catch {}
   });
-  async function collect(finalize) {
+  async function collect(finalize, correct) {
     const items = $$("#items tbody tr").map((tr) => {
       const p = $(".picker", tr);
       return {
@@ -676,13 +680,22 @@ function drawOdc(o, suppliers, products, credits) {
       client_phone: form.client_phone.value,
       renewal_contracts: form.renewal_contracts?.value,
       notes: form.notes.value,
-      finalize,
+      finalize: correct ? true : finalize,
+      correct: !!correct,
       items,
     };
     const saved = await api("/api/odc", { method: "POST", body });
-    toast(finalize ? "Ordem finalizada." : "Rascunho salvo.");
+    toast(correct ? "Correção salva. A ordem continua enviada à PARS." : finalize ? "Ordem finalizada." : "Rascunho salvo.");
     location.hash = "#/odc/" + saved.id;
   }
+  $("#correct")?.addEventListener("click", () => {
+    o._correcting = true;
+    drawOdc(o, suppliers, products, credits);
+  });
+  $("#save-correct")?.addEventListener("click", () => {
+    if (!confirm("Salvar a correção desta ordem já enviada? O status continua Enviado à PARS.")) return;
+    collect(true, true).catch((e) => toast(e.message, true));
+  });
   $("#draft")?.addEventListener("click", () => collect(false).catch((e) => toast(e.message, true)));
   $("#fin")?.addEventListener("click", () => collect(true).catch((e) => toast(e.message, true)));
   $("#send")?.addEventListener("click", async () => {

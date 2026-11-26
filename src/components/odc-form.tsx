@@ -104,11 +104,13 @@ function fromOrder(o: PurchaseOrder): FormState {
 export function OdcForm({
   existing,
   locked,
+  correcting,
   defaultClientType,
   onUpdated,
 }: {
   existing?: PurchaseOrder;
   locked?: boolean;
+  correcting?: boolean;
   defaultClientType?: ClientType;
   onUpdated?: () => void | Promise<void>;
 }) {
@@ -210,7 +212,7 @@ export function OdcForm({
     }
   }
 
-  async function submit(finalize: boolean) {
+  async function submit(finalize: boolean, correct = false) {
     if (!clientType) {
       toast.error("Escolha se o cliente é Governo ou Privado.");
       return;
@@ -251,11 +253,18 @@ export function OdcForm({
           clientPhone: form.clientPhone,
           renewalContracts: form.saleKind === "renovacao" ? form.renewalContracts : null,
           notes: form.notes,
-          finalize,
+          finalize: correct ? true : finalize,
+          correct,
           items: form.items.filter((it) => it.productName),
         },
       });
-      toast.success(finalize ? "Ordem de compra finalizada. Confirme o envio à PARS quando despachar o pedido." : "Rascunho salvo.");
+      toast.success(
+        correct
+          ? "Correção salva. A ordem continua enviada à PARS."
+          : finalize
+            ? "Ordem de compra finalizada. Confirme o envio à PARS quando despachar o pedido."
+            : "Rascunho salvo.",
+      );
       await onUpdated?.();
       navigate({ to: "/odc/$id", params: { id: String(result.id) } });
     } catch (err) {
@@ -718,7 +727,11 @@ export function OdcForm({
 
       {!disabled ? (
         <div className="flex flex-wrap items-center gap-2 pb-8">
-          {existing?.status === "pendente_envio" ? (
+          {correcting ? (
+            <Button type="button" disabled={saving} onClick={() => submit(true, true)}>
+              Salvar correção
+            </Button>
+          ) : existing?.status === "pendente_envio" ? (
             <>
               <Button type="button" variant="outline" disabled={saving} onClick={() => submit(true)}>
                 Salvar Alterações

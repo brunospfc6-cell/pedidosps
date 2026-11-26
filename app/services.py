@@ -230,7 +230,8 @@ def save_odc(conn, user: dict, data: dict) -> dict:
         data.get("credit_used"),
     )
     finalize = bool(data.get("finalize"))
-    validate_odc(data, calc, finalize, conn)
+    correcting = bool(data.get("correct"))
+    validate_odc(data, calc, finalize or correcting, conn)
     odc_id = data.get("id")
     status = "pendente_envio" if finalize else "rascunho"
     client_id = upsert_client(conn, user["id"], data)
@@ -243,8 +244,14 @@ def save_odc(conn, user: dict, data: dict) -> dict:
         existing = db.one(conn.execute("SELECT * FROM purchase_orders WHERE id = ?", (odc_id,)))
         if not existing:
             raise HTTPException(404, "Ordem não encontrada.")
-        if existing["status"] in ("enviado_pars", "cancelado"):
+        if existing["status"] == "cancelado":
             raise HTTPException(400, "Esta ordem não pode mais ser alterada.")
+        if existing["status"] == "enviado_pars":
+            if user["role"] != "administrador" or not correcting:
+                raise HTTPException(403, "Somente o administrador corrige uma ordem já enviada à PARS.")
+            status = "enviado_pars"
+        elif correcting:
+            raise HTTPException(400, "A correção de ordem enviada só vale para pedidos já enviados à PARS.")
         if user["role"] == "vendedor" and existing["created_by"] != user["id"]:
             raise HTTPException(403, "Sem permissão.")
         old_rate = existing.get("dollar_rate")
@@ -326,7 +333,8 @@ def save_odc(conn, user: dict, data: dict) -> dict:
         )
     )
     conn.execute("DELETE FROM hubgov_ledger WHERE purchase_order_id = ?", (odc_id,))
-    if finalize and data.get("client_type") == "governo" and calc["credit_generated"] > 0:
+    post_ledger = finalize or correcting
+    if post_ledger and data.get("client_type") == "governo" and calc["credit_generated"] > 0:
         nf = generated_nf or (prev_gen.get("nf_number") if prev_gen else None)
         enabled = 0
         if prev_gen and abs(float(prev_gen["amount"] or 0) - float(calc["credit_generated"])) < 0.009:
@@ -337,7 +345,7 @@ def save_odc(conn, user: dict, data: dict) -> dict:
                VALUES (?,?, 'generated', ?, ?, ?, ?)""",
             (client_id, odc_id, calc["credit_generated"], nf, enabled, user["id"]),
         )
-    if finalize and float(data.get("credit_used") or 0) > 0:
+    if post_ledger and float(data.get("credit_used") or 0) > 0:
         uses = data.get("credit_uses") or [{"nf": data.get("credit_nf"), "amount": data.get("credit_used") or 0}]
         for line in uses:
             if float(line.get("amount") or 0) <= 0:

@@ -46,6 +46,7 @@ const odcPayload = z.object({
   renewalContracts: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   finalize: z.boolean(),
+  correct: z.boolean().optional(),
   items: z.array(itemSchema).min(1),
 });
 
@@ -259,22 +260,27 @@ export const savePurchaseOrder = createServerFn({ method: "POST" })
         select status, created_by from purchase_orders where id = ${data.id}
       `;
       if (!current[0]) throw new AppError("Ordem de compra não encontrada.", 404);
-      if (current[0].status === "enviado_pars") {
-        throw new AppError("Pedido enviado à PARS não pode ser alterado.");
+      const correcting = Boolean(data.correct) && current[0].status === "enviado_pars";
+      if (current[0].status === "enviado_pars" && (profile.role !== "administrador" || !data.correct)) {
+        throw new AppError("Somente o administrador corrige uma ordem já enviada à PARS.", 403);
       }
       if (current[0].status === "cancelado") {
         throw new AppError("Pedido cancelado não pode ser alterado.");
       }
+      if (data.correct && current[0].status !== "enviado_pars") {
+        throw new AppError("A correção de ordem enviada só vale para pedidos já enviados à PARS.");
+      }
       if (!canSeeAllOrders(profile) && current[0].created_by !== context.userId) {
         throw new AppError("Sem permissão para editar este pedido.", 403);
       }
+      const nextStatus = correcting ? "enviado_pars" : status;
       await sql`
         update purchase_orders set
           order_date = ${data.orderDate},
           supplier_id = ${data.supplierId},
           client_type = ${data.clientType},
           sale_kind = ${data.saleKind},
-          status = ${status},
+          status = ${nextStatus},
           dollar_rate = ${data.dollarRate},
           discount_pct = ${data.discountPct},
           hubgov_credit_pct = ${hubPct},
@@ -307,7 +313,28 @@ export const savePurchaseOrder = createServerFn({ method: "POST" })
         where id = ${data.id}
       `;
       await persistItems(data.id);
-      return { id: data.id, status };
+      if (correcting) {
+        await sql`delete from hubgov_ledger where purchase_order_id = ${data.id}`;
+        if (data.creditUsed > 0) {
+          const lines = data.creditUses?.length
+            ? data.creditUses
+            : [{ nf: data.creditNf ?? "", amount: data.creditUsed }];
+          for (const line of lines) {
+            if (line.amount <= 0) continue;
+            await sql`
+              insert into hubgov_ledger (client_id, purchase_order_id, kind, amount, nf_number, created_by)
+              values (${clientId}, ${data.id}, 'used', ${line.amount}, ${line.nf || null}, ${context.userId})
+            `;
+          }
+        }
+        if (data.clientType === "governo" && calc.creditGenerated > 0) {
+          await sql`
+            insert into hubgov_ledger (client_id, purchase_order_id, kind, amount, nf_number, created_by)
+            values (${clientId}, ${data.id}, 'generated', ${calc.creditGenerated}, ${`HUB-${data.id}`}, ${context.userId})
+          `;
+        }
+      }
+      return { id: data.id, status: nextStatus };
     }
 
     const { seq, number } = await nextNumber(sql, "odc");

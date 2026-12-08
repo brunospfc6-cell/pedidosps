@@ -378,11 +378,11 @@ def odc_html(order: dict, items: list[dict], include_status: bool = False) -> st
       </div>
       <h2>Observações</h2>
       <div class="box">
-        <p>Valor Do Pedido Em Dólar: {_usd(order.get("list_total_usd"))}</p>
-        <p>Dólar Do Dia: R$ {_fmt(rate, 4)}</p>
-        <p>Valor Do Pedido Em Reais: {_brl(list_brl)}</p>
-        <p>Valor Total Do Desconto Em Reais: {_brl(disc_amt)}</p>
-        <p>Valor Total De Créditos Utilizados: {_brl(credit)}</p>
+        <p>Valor do Pedido em Dólar: {_usd(order.get("list_total_usd"))}</p>
+        <p>Dólar do Dia: R$ {_fmt(rate, 4)}</p>
+        <p>Valor do Pedido em Reais: {_brl(list_brl)}</p>
+        <p>Valor Total do Desconto em Reais: {_brl(disc_amt)}</p>
+        <p>Valor Total de Créditos Utilizados: {_brl(credit)}</p>
       </div>
       {_signature()}
     </div>

@@ -198,11 +198,11 @@ export function odcDocumentHtml(order: PurchaseOrder, opts?: { includeStatus?: b
       </div>
       <h2>Observações</h2>
       <div class="box">
-        <p>Valor Do Pedido Em Dólar: ${usd(order.listTotalUsd)}</p>
-        <p>Dólar Do Dia: R$ ${order.dollarRate.toFixed(4)}</p>
-        <p>Valor Do Pedido Em Reais: ${brl(order.listTotalBrl)}</p>
-        <p>Valor Total Do Desconto Em Reais: ${brl(order.discountAmount)}</p>
-        <p>Valor Total De Créditos Utilizados: ${brl(order.creditUsed)}</p>
+        <p>Valor do Pedido em Dólar: ${usd(order.listTotalUsd)}</p>
+        <p>Dólar do Dia: R$ ${order.dollarRate.toFixed(4)}</p>
+        <p>Valor do Pedido em Reais: ${brl(order.listTotalBrl)}</p>
+        <p>Valor Total do Desconto em Reais: ${brl(order.discountAmount)}</p>
+        <p>Valor Total de Créditos Utilizados: ${brl(order.creditUsed)}</p>
       </div>
       ${signatureBlockHtml()}
     </div>

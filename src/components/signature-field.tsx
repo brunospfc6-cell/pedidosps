@@ -1,7 +1,7 @@
 import { SIGNATURE_IDENTITY } from "@/lib/company";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export function SignatureField() {
+export function SignatureField({ role = SIGNATURE_IDENTITY.role }: { role?: string }) {
   return (
     <Card>
       <CardHeader>
@@ -11,7 +11,7 @@ export function SignatureField() {
       <CardContent>
         <div className="mx-auto max-w-sm text-center">
           <div className="pt-3 text-sm leading-relaxed text-foreground">
-            <p>{SIGNATURE_IDENTITY.role}</p>
+            <p>{role}</p>
             <p>{SIGNATURE_IDENTITY.company}</p>
             <p>{SIGNATURE_IDENTITY.cnpjLine}</p>
           </div>

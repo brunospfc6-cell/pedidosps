@@ -100,13 +100,13 @@ const wordCss = `
   body { margin: 0; }
 `;
 
-function signatureBlockHtml() {
+function signatureBlockHtml(role = SIGNATURE_IDENTITY.role) {
   return `
       <h2>Assinatura</h2>
       <table class="sig-block" width="100%">
         <tr>
           <td align="center" style="padding-top:36pt;border:none;text-align:center">
-            <p style="margin:0;font-size:11pt;">${escapeHtml(SIGNATURE_IDENTITY.role)}</p>
+            <p style="margin:0;font-size:11pt;">${escapeHtml(role)}</p>
             <p style="margin:0;font-size:11pt;">${escapeHtml(SIGNATURE_IDENTITY.company)}</p>
             <p style="margin:0;font-size:11pt;">${escapeHtml(SIGNATURE_IDENTITY.cnpjLine)}</p>
           </td>
@@ -252,7 +252,7 @@ export function salesDocumentHtml(order: SalesOrder) {
         <p><strong>Total da Venda: ${brl(order.saleTotalBrl)}</strong></p>
         <p class="muted">Contato interno (financeiro): ${escapeHtml(order.financeContactName || "—")} · ${escapeHtml(order.financeContact || "")}</p>
       </div>
-      ${signatureBlockHtml()}
+      ${signatureBlockHtml("Diretora")}
     </div>
   `;
 }

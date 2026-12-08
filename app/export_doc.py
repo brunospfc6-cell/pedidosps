@@ -213,11 +213,11 @@ def _header(title: str, subtitle: str) -> str:
     """
 
 
-def _signature() -> str:
+def _signature(role: str | None = None) -> str:
     return f"""
     <h2>Assinatura</h2>
     <table width="100%"><tr><td align="center" style="border:none;padding-top:24pt;text-align:center">
-      <p style="margin:0">{_esc(SIGNATURE['role'])}</p>
+      <p style="margin:0">{_esc(role or SIGNATURE['role'])}</p>
       <p style="margin:0">{_esc(SIGNATURE['company'])}</p>
       <p style="margin:0">{_esc(SIGNATURE['cnpjLine'])}</p>
     </td></tr></table>
@@ -436,7 +436,7 @@ def sales_html(order: dict, items: list[dict], odc_items: list[dict] | None = No
         <p><strong>Valor Final: {_brl(total)}</strong></p>
         <p>Valor Final por extenso: {_esc(reais_extenso(total))}</p>
       </div>
-      {_signature()}
+      {_signature("Diretora")}
     </div>
     """
 

@@ -330,7 +330,7 @@ export function SalesForm({
         </CardContent>
       </Card>
 
-      <SignatureField />
+      <SignatureField role="Diretora" />
 
       <div className="flex flex-wrap items-center gap-2 pb-8">
         {!locked ? (

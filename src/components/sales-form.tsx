@@ -94,6 +94,20 @@ export function SalesForm({
       ...calc,
     });
   }, [odc]);
+  const memoComUnitarios = useMemo(() => {
+    if (!odc) return "";
+    const linhas = odc.items
+      .map((it) => {
+        const nome = [it.sku, it.productName].filter(Boolean).join(" — ") || "Produto";
+        const valor = Number(it.listPriceUsd || 0).toLocaleString("pt-BR", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+        return `${nome}: Unit. USD US$ ${valor}`;
+      })
+      .join("\n");
+    return linhas ? `Valores unitários em dólar:\n${linhas}\n\n${memo}` : memo;
+  }, [odc, memo]);
 
   const sellerOptions =
     team.length > 0 ? team : [{ userId: profile.userId, name: profile.name }];
@@ -202,7 +216,7 @@ export function SalesForm({
           <CardDescription>Gerada automaticamente a partir da ordem de compra.</CardDescription>
         </CardHeader>
         <CardContent>
-          <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-muted-foreground">{memo}</pre>
+          <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-muted-foreground">{memoComUnitarios}</pre>
         </CardContent>
       </Card>
 

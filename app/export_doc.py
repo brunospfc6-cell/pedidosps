@@ -389,7 +389,7 @@ def odc_html(order: dict, items: list[dict], include_status: bool = False) -> st
     """
 
 
-def sales_html(order: dict, items: list[dict]) -> str:
+def sales_html(order: dict, items: list[dict], odc_items: list[dict] | None = None) -> str:
     rows = "".join(
         f"<tr><td>{_esc(it['sku'])}</td><td>{_esc(it['product_name'])}</td>"
         f"<td class='num'>{_qty(it['qty'])}</td><td class='num'>{_money('R$', it['unit_price_brl'])}</td>"
@@ -403,6 +403,14 @@ def sales_html(order: dict, items: list[dict]) -> str:
     )
     origin = order.get("contact_origin") or "—"
     total = order.get("sale_total_brl") or 0
+    unit_lines = []
+    for it in odc_items or []:
+        name = " — ".join(p for p in (it.get("sku"), it.get("product_name")) if p) or "Produto"
+        unit_lines.append(f"{name}: Unit. USD {_usd(it.get('list_price_usd'))}")
+    stored = (order.get("calculation_memo") or "").strip()
+    if unit_lines and "Valores unitários em dólar" not in stored:
+        extra_units = "Valores unitários em dólar:\n" + "\n".join(unit_lines)
+        stored = (extra_units + ("\n\n" + stored if stored else "")).strip()
     return f"""
     <div>
       {_header(f"Pedido de Venda {order['number']}", f"Data {_date(order['order_date'])} · ODC {_esc(order.get('purchase_order_number') or '')}")}
@@ -414,7 +422,7 @@ def sales_html(order: dict, items: list[dict]) -> str:
         {extra}
       </div>
       <h2>Memória de Cálculo (ODC)</h2>
-      <div class="box"><pre>{_esc(order.get("calculation_memo") or "")}</pre></div>
+      <div class="box"><pre>{_esc(stored)}</pre></div>
       <h2>Itens de Venda</h2>
       <table>
         <thead><tr><th>SKU</th><th>Produto</th><th class="num">Qtd</th><th class="num">Unitário</th><th class="num">Total</th></tr></thead>

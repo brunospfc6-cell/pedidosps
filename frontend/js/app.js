@@ -898,7 +898,14 @@ async function renderSalesForm(unused, id) {
       unit_price_brl: existing ? stored || fromOdc : fromOdc || stored,
     };
   });
+  const unitLines = (odc.items || [])
+    .map((it) => {
+      const name = [it.sku, it.product_name].filter(Boolean).join(" — ") || "Produto";
+      return `${name}: Unit. USD ${usd(it.list_price_usd)}`;
+    })
+    .join("\n");
   const liveMemo =
+    (unitLines ? `Valores unitários em dólar:\n${unitLines}\n` : "") +
     `Lista USD ${usd(odc.list_total_usd)}\nCâmbio R$ ${rate.toFixed(4)}\nLíquido ${brl(odc.net_total_brl)}` +
     (odc.credit_used ? `\nCrédito utilizado ${brl(odc.credit_used)}` : "") +
     (odc.credit_generated ? `\nCrédito Pars gerado ${brl(odc.credit_generated)}` : "");

@@ -553,7 +553,16 @@ def word_sale(request: Request, so_id: int):
     order = services.sales_with_items(db.get_conn(), so_id)
     if not order:
         raise HTTPException(404, "Pedido não encontrado.")
-    body = sales_html(order, order["items"])
+    body = sales_html(
+        order,
+        order["items"],
+        db.rows(
+            db.get_conn().execute(
+                "SELECT sku, product_name, list_price_usd FROM purchase_order_items WHERE purchase_order_id=? ORDER BY id",
+                (order["purchase_order_id"],),
+            )
+        ),
+    )
     return FastResponse(
         as_word(body),
         media_type="application/msword",

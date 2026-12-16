@@ -405,7 +405,8 @@ def sales_html(order: dict, items: list[dict], odc_items: list[dict] | None = No
     total = order.get("sale_total_brl") or 0
     unit_lines = []
     for it in odc_items or []:
-        name = " — ".join(p for p in (it.get("sku"), it.get("product_name")) if p) or "Produto"
+        prefix = f"{it.get('odc_number')} · " if it.get("odc_number") else ""
+        name = prefix + (" — ".join(p for p in (it.get("sku"), it.get("product_name")) if p) or "Produto")
         unit_lines.append(f"{name}: Unit. USD {_usd(it.get('list_price_usd'))}")
     stored = (order.get("calculation_memo") or "").strip()
     if unit_lines and "Valores unitários em dólar" not in stored:

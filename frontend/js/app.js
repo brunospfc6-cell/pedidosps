@@ -847,7 +847,7 @@ async function renderSalesList() {
         .map(
           (o) => `<tr>
           <td class="mono"><a href="#/vendas/${o.id}">${esc(o.number)}</a></td>
-          <td class="mono">${esc(o.purchase_order_number)}</td>
+          <td class="mono">${esc(o.odc_label || o.purchase_order_number)}</td>
           <td>${esc(o.client_name)}</td>
           <td>${esc(o.contact_origin || "—")}</td>
           <td>${o.client_type === "governo" ? "Governo" : "Privado"}</td>
@@ -864,65 +864,130 @@ async function renderSalesList() {
 
 async function renderSalesForm(unused, id) {
   const params = new URLSearchParams(location.hash.split("?")[1] || "");
-  const odcId = params.get("odc");
   let existing = null;
-  let odc;
+  let ids = [];
   if (id) {
     existing = await api(`/api/vendas/${id}`);
-    odc = await api(`/api/odc/${existing.purchase_order_id}`);
-  } else if (odcId) {
-    odc = await api(`/api/odc/${odcId}`);
+    ids = (existing.purchase_order_ids || [existing.purchase_order_id]).map(Number);
   } else {
+    const raw = params.get("odcs") || params.get("odc") || "";
+    ids = [...new Set(raw.split(/[,\s]+/).map(Number).filter(Boolean))];
+  }
+  if (!ids.length) {
     const list = await api("/api/odc");
     const ready = list.filter((o) => o.status !== "rascunho" && o.status !== "cancelado");
-    app.innerHTML = shell(`${head("Pedido de Venda", "Escolha uma ordem de compra finalizada.")}
+    app.innerHTML = shell(`${head("Pedido de Venda", "Marque uma ou mais ordens de compra do mesmo cliente.")}
       <div class="card"><div class="bd">${
         ready.length
-          ? ready.map((o) => `<p><a href="#/vendas/nova?odc=${o.id}">${esc(o.number)} — ${esc(o.client_name)}</a></p>`).join("")
+          ? ready.map((o) => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" name="pick-odc" value="${o.id}" style="width:auto"> <span class="mono">${esc(o.number)}</span> — ${esc(o.client_name)} · ${o.client_type === "governo" ? "Governo" : "Privado"}</label>`).join("")
           : `<p class="muted">Nenhuma ODC finalizada.</p>`
-      }</div></div>`);
+      }
+      ${ready.length ? `<button class="btn primary" id="go-odcs" type="button" style="margin-top:12px">Continuar</button>` : ""}
+      </div></div>`);
     bindShell();
+    $("#go-odcs")?.addEventListener("click", () => {
+      const picked = $$("input[name=pick-odc]:checked").map((el) => el.value);
+      if (!picked.length) return toast("Escolha ao menos uma ordem de compra.", true);
+      location.hash = "#/vendas/nova?odcs=" + picked.join(",");
+    });
     return;
   }
-  const locked = existing?.status === "cancelado" || odc.status === "cancelado";
-  const rate = Number(odc.dollar_rate || 0);
-  const odcBySku = Object.fromEntries((odc.items || []).map((it) => [it.sku || it.product_name, it]));
-  const items = (existing?.items || odc.items || []).map((it) => {
-    const src = odcBySku[it.sku] || odcBySku[it.product_name];
-    const fromOdc = src ? Number(src.list_price_usd || 0) * rate : 0;
-    const stored = it.unit_price_brl || (it.qty ? (it.line_total_brl || 0) / it.qty : 0);
-    return {
+  const odcs = [];
+  for (const oid of ids) odcs.push(await api("/api/odc/" + oid));
+  const catalog = await api("/api/odc").catch(() => []);
+  const odc = odcs[0];
+  const sameClient = (a, b) => {
+    const da = String(a.client_document || "").replace(/\D/g, "");
+    const db = String(b.client_document || "").replace(/\D/g, "");
+    if (da && da === db) return true;
+    const ca = String(a.client_csn || "").trim().toLowerCase();
+    const cb = String(b.client_csn || "").trim().toLowerCase();
+    return !!(ca && ca === cb);
+  };
+  function itemsFrom(order) {
+    const rate = Number(order.dollar_rate || 0);
+    return (order.items || []).map((it) => ({
       sku: it.sku,
       product_name: it.product_name,
       qty: it.qty,
-      unit_price_brl: existing ? stored || fromOdc : fromOdc || stored,
-    };
-  });
-  const unitLines = (odc.items || [])
-    .map((it) => {
-      const name = [it.sku, it.product_name].filter(Boolean).join(" — ") || "Produto";
-      return `${name}: Unit. USD ${usd(it.list_price_usd)}`;
-    })
-    .join("\n");
-  const liveMemo =
-    (unitLines ? `Valores unitários em dólar:\n${unitLines}\n` : "") +
-    `Lista USD ${usd(odc.list_total_usd)}\nCâmbio R$ ${rate.toFixed(4)}\nLíquido ${brl(odc.net_total_brl)}` +
-    (odc.credit_used ? `\nCrédito utilizado ${brl(odc.credit_used)}` : "") +
-    (odc.credit_generated ? `\nCrédito Pars gerado ${brl(odc.credit_generated)}` : "");
+      unit_price_brl: Number(it.list_price_usd || 0) * rate,
+      odc_number: order.number,
+    }));
+  }
+  let items = existing
+    ? (existing.items || []).map((it) => ({
+        sku: it.sku,
+        product_name: it.product_name,
+        qty: it.qty,
+        unit_price_brl: it.unit_price_brl || (it.qty ? (it.line_total_brl || 0) / it.qty : 0),
+      }))
+    : odcs.flatMap(itemsFrom);
+  function liveMemo() {
+    const unitLines = [];
+    let listUsd = 0;
+    let net = 0;
+    let used = 0;
+    let generated = 0;
+    odcs.forEach((order) => {
+      listUsd += Number(order.list_total_usd || 0);
+      net += Number(order.net_total_brl || 0);
+      used += Number(order.credit_used || 0);
+      generated += Number(order.credit_generated || 0);
+      (order.items || []).forEach((it) => {
+        const name = [it.sku, it.product_name].filter(Boolean).join(" — ") || "Produto";
+        unitLines.push(`${order.number} · ${name}: Unit. USD ${usd(it.list_price_usd)}`);
+      });
+    });
+    return (
+      (unitLines.length ? `Valores unitários em dólar:\n${unitLines.join("\n")}\n` : "") +
+      odcs.map((order) => `${order.number}: câmbio R$ ${Number(order.dollar_rate || 0).toFixed(4)}`).join("\n") +
+      `\nLista USD ${usd(listUsd)}\nLíquido ${brl(net)}` +
+      (used ? `\nCrédito utilizado ${brl(used)}` : "") +
+      (generated ? `\nCrédito Pars gerado ${brl(generated)}` : "")
+    );
+  }
+  const creditUsed = () => odcs.reduce((s, order) => s + Number(order.credit_used || 0), 0);
+  const creditGenerated = () => odcs.reduce((s, order) => s + Number(order.credit_generated || 0), 0);
+  const locked = existing?.status === "cancelado" || odcs.some((order) => order.status === "cancelado");
+  const rowHtml = (it) => `<tr>
+            <td>${esc(it.product_name)}${it.odc_number ? `<br><span class="muted">${esc(it.odc_number)}</span>` : ""}<br><span class="mono muted">${esc(it.sku)}</span>
+              <input type="hidden" class="pname" value="${esc(it.product_name)}"><input type="hidden" class="sku" value="${esc(it.sku)}">
+              <input type="hidden" class="list-unit" value="${it.unit_price_brl || 0}"></td>
+            <td><input class="qty" type="number" value="${it.qty}"></td>
+            <td class="money-cell"><div class="money-input"><span class="sym">R$</span><input class="unit" type="number" step="0.01" min="0" value="${it.unit_price_brl || ""}"></div></td>
+            <td class="money-cell line">${moneyBR((it.qty || 0) * (it.unit_price_brl || 0))}</td>
+          </tr>`;
+  const addable = (catalog || []).filter(
+    (order) =>
+      order.status !== "rascunho" &&
+      order.status !== "cancelado" &&
+      order.client_type === odc.client_type &&
+      !odcs.some((current) => current.id === order.id) &&
+      sameClient(odc, order),
+  );
   app.innerHTML = shell(`
     ${existing ? badge(existing.status) : ""}
-    <p class="muted">A partir da ${esc(odc.number)}</p>
+    <p class="muted">A partir de ${esc(odcs.map((order) => order.number).join(" · "))}</p>
     <h1 style="margin:4px 0 18px">${existing ? "Pedido de Venda " + esc(existing.number) : "Novo Pedido de Venda"}</h1>
-    ${odc.status === "cancelado" ? `<div class="banner danger"><strong>Ordem de Compra Cancelada</strong></div>` : ""}
-    ${odc.status === "pendente_envio" ? `<div class="banner warn"><strong>A ODC ainda está pendente de envio à PARS.</strong></div>` : ""}
+    ${odcs.some((order) => order.status === "cancelado") ? `<div class="banner danger"><strong>Há ordem de compra cancelada nesta seleção.</strong></div>` : ""}
+    ${odcs.some((order) => order.status === "pendente_envio") ? `<div class="banner warn"><strong>Há ODC ainda pendente de envio à PARS.</strong></div>` : ""}
     <fieldset ${locked ? "disabled" : ""}>
     <form id="pv">
       <div class="card" style="margin-bottom:16px"><div class="hd"><h3>Cliente</h3></div><div class="bd">
         <p>${esc(odc.client_name)} · CSN ${esc(odc.client_csn)}</p>
         <p class="muted">${esc(odc.client_document)}</p>
       </div></div>
+      <div class="card" style="margin-bottom:16px"><div class="hd"><h3>Ordens de compra</h3><p class="muted">O mesmo cliente pode reunir duas ou mais ordens neste pedido.</p></div>
+        <div class="bd">
+          <div id="odc-list">${odcs.map((order) => `<p class="mono" style="margin:4px 0">${esc(order.number)} — ${esc(order.client_name)}</p>`).join("")}</div>
+          ${locked ? "" : `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+            <select id="add-odc"><option value="">Adicionar outra ordem</option>${addable.map((order) => `<option value="${order.id}">${esc(order.number)} — ${esc(order.client_name)}</option>`).join("")}</select>
+            <button type="button" class="btn outline" id="add-odc-btn">Adicionar</button>
+          </div>`}
+        </div>
+      </div>
       <div class="card" style="margin-bottom:16px"><div class="hd"><h3>Memória de Cálculo</h3></div>
-        <div class="bd"><pre style="white-space:pre-wrap;font-family:inherit;margin:0">${esc(liveMemo)}</pre></div></div>
+        <div class="bd"><pre id="memo-pv" style="white-space:pre-wrap;font-family:inherit;margin:0">${esc(liveMemo())}</pre></div></div>
       <div class="card" style="margin-bottom:16px"><div class="hd"><h3>Dados da Venda</h3></div><div class="bd grid g2">
         <div class="field"><label>Tipo de Cliente</label><select name="client_type">
           <option value="governo" ${odc.client_type === "governo" ? "selected" : ""}>Governo</option>
@@ -949,19 +1014,8 @@ async function renderSalesForm(unused, id) {
           <label class="btn outline sm" style="cursor:pointer"><input type="checkbox" name="prorata" id="pv-prorata" ${isProrata(existing) ? "checked" : ""} style="width:auto;margin:0"> Pro-rata</label>
         </div>
         <table class="data"><thead><tr><th>Produto</th><th>Qtd</th><th class="money-h">Valor Unitário (R$)</th><th class="money-h">Total</th></tr></thead>
-        <tbody id="sit">${items
-          .map(
-            (it, i) => `<tr>
-            <td>${esc(it.product_name)}<br><span class="mono muted">${esc(it.sku)}</span>
-              <input type="hidden" class="pname" value="${esc(it.product_name)}"><input type="hidden" class="sku" value="${esc(it.sku)}">
-              <input type="hidden" class="list-unit" value="${it.unit_price_brl || 0}"></td>
-            <td><input class="qty" type="number" value="${it.qty}"></td>
-            <td class="money-cell"><div class="money-input"><span class="sym">R$</span><input class="unit" type="number" step="0.01" min="0" value="${it.unit_price_brl || ""}"></div></td>
-            <td class="money-cell line">${moneyBR((it.qty || 0) * (it.unit_price_brl || 0))}</td>
-          </tr>`,
-          )
-          .join("")}</tbody></table>
-        <p style="margin-top:12px">Crédito utilizado: ${moneyBR(odc.credit_used)} · Crédito gerado: ${moneyBR(odc.credit_generated)}</p>
+        <tbody id="sit">${items.map((it) => rowHtml(it)).join("")}</tbody></table>
+        <p id="cred-pv" style="margin-top:12px">Crédito utilizado: ${moneyBR(creditUsed())} · Crédito gerado: ${moneyBR(creditGenerated())}</p>
         <p><strong>Total da Venda: <span id="stotal">${moneyBR(items.reduce((s, it) => s + (it.qty || 0) * (it.unit_price_brl || 0), 0))}</span></strong></p>
       </div></div>
       <div class="card"><div class="hd"><h3>Assinatura</h3></div>
@@ -999,6 +1053,28 @@ async function renderSalesForm(unused, id) {
     form.dispatchEvent(new Event("input"));
   }
   $("#pv-prorata")?.addEventListener("change", syncPvProrata);
+  $("#add-odc-btn")?.addEventListener("click", async () => {
+    const oid = Number($("#add-odc")?.value || 0);
+    if (!oid) return toast("Escolha a ordem que deseja acrescentar.", true);
+    if (odcs.some((order) => order.id === oid)) return;
+    try {
+      const extra = await api("/api/odc/" + oid);
+      if (extra.status === "cancelado" || extra.status === "rascunho") return toast("Essa ordem não pode entrar no pedido.", true);
+      if (extra.client_type !== odc.client_type || !sameClient(odc, extra)) return toast("A ordem precisa ser do mesmo cliente e do mesmo tipo.", true);
+      odcs.push(extra);
+      $("#odc-list")?.insertAdjacentHTML("beforeend", `<p class="mono" style="margin:4px 0">${esc(extra.number)} — ${esc(extra.client_name)}</p>`);
+      const memo = $("#memo-pv");
+      if (memo) memo.textContent = liveMemo();
+      const cred = $("#cred-pv");
+      if (cred) cred.innerHTML = `Crédito utilizado: ${moneyBR(creditUsed())} · Crédito gerado: ${moneyBR(creditGenerated())}`;
+      itemsFrom(extra).forEach((it) => $("#sit")?.insertAdjacentHTML("beforeend", rowHtml(it)));
+      form.dispatchEvent(new Event("input"));
+      $("#add-odc")?.querySelector(`option[value="${oid}"]`)?.remove();
+      $("#add-odc").value = "";
+    } catch (e) {
+      toast(e.message, true);
+    }
+  });
   $("#save")?.addEventListener("click", async () => {
     try {
       if (!form.contact_origin.value) {
@@ -1007,7 +1083,8 @@ async function renderSalesForm(unused, id) {
       }
       const body = {
         id: existing?.id,
-        purchase_order_id: odc.id,
+        purchase_order_id: odcs[0].id,
+        purchase_order_ids: odcs.map((order) => order.id),
         order_date: form.order_date.value,
         client_type: form.client_type.value,
         contact_origin: form.contact_origin.value,

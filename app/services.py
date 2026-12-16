@@ -197,6 +197,92 @@ def odc_with_items(conn, odc_id: int) -> dict | None:
     return order
 
 
+def _extra_odc_ids(raw, primary) -> list[int]:
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(parsed, list):
+        return []
+    ids = []
+    primary = int(primary)
+    for item in parsed:
+        try:
+            n = int(item)
+        except (TypeError, ValueError):
+            continue
+        if n and n != primary and n not in ids:
+            ids.append(n)
+    return ids
+
+
+def sales_odc_ids(order: dict) -> list[int]:
+    primary = int(order["purchase_order_id"])
+    return [primary] + _extra_odc_ids(order.get("linked_odc_ids"), primary)
+
+
+def _same_client(a: dict, b: dict) -> bool:
+    doc_a = re.sub(r"\D", "", a.get("client_document") or "")
+    doc_b = re.sub(r"\D", "", b.get("client_document") or "")
+    if doc_a and doc_a == doc_b:
+        return True
+    csn_a = (a.get("client_csn") or "").strip().lower()
+    csn_b = (b.get("client_csn") or "").strip().lower()
+    return bool(csn_a and csn_a == csn_b)
+
+
+def load_sales_odcs(conn, ids: list[int]) -> list[dict]:
+    orders = []
+    for odc_id in ids:
+        po = odc_with_items(conn, int(odc_id))
+        if not po:
+            raise HTTPException(404, "Ordem de compra não encontrada.")
+        if po["status"] in ("cancelado", "rascunho"):
+            raise HTTPException(400, f"A ordem {po['number']} não pode entrar no pedido de venda.")
+        orders.append(po)
+    base = orders[0]
+    for po in orders[1:]:
+        if po["client_type"] != base["client_type"]:
+            raise HTTPException(400, "As ordens de compra precisam ser do mesmo tipo de cliente.")
+        if not _same_client(base, po):
+            raise HTTPException(400, "As ordens de compra precisam ser do mesmo cliente.")
+    return orders
+
+
+def combined_sales_memo(orders: list[dict]) -> tuple[str, float, float]:
+    parts = []
+    used = 0.0
+    generated = 0.0
+    for po in orders:
+        calc = compute_odc(
+            po["items"], po["dollar_rate"], po["discount_pct"], po["client_type"],
+            po["hubgov_credit_pct"], po["credit_used"],
+        )
+        memo = build_memo(calc, po["dollar_rate"], po["discount_pct"], po["client_type"], po["credit_used"])
+        parts.append(f"ODC {po['number']}\n{memo}")
+        used += float(po.get("credit_used") or 0)
+        generated += float(po.get("credit_generated") or 0)
+    return "\n\n".join(parts), used, generated
+
+
+def attach_sales_odcs(conn, order: dict) -> dict:
+    ids = sales_odc_ids(order)
+    numbers = []
+    for odc_id in ids:
+        if odc_id == int(order["purchase_order_id"]) and order.get("purchase_order_number"):
+            numbers.append(order["purchase_order_number"])
+            continue
+        row = db.one(conn.execute("SELECT number FROM purchase_orders WHERE id=?", (odc_id,)))
+        if row:
+            numbers.append(row["number"])
+    order["purchase_order_ids"] = ids
+    order["purchase_order_numbers"] = numbers
+    order["odc_label"] = " · ".join(numbers)
+    return order
+
+
 def sales_with_items(conn, so_id: int) -> dict | None:
     order = db.one(
         conn.execute(
@@ -211,7 +297,7 @@ def sales_with_items(conn, so_id: int) -> dict | None:
     order["items"] = db.rows(
         conn.execute("SELECT * FROM sales_order_items WHERE sales_order_id = ? ORDER BY id", (so_id,))
     )
-    return order
+    return attach_sales_odcs(conn, order)
 
 
 def save_odc(conn, user: dict, data: dict) -> dict:
@@ -383,6 +469,9 @@ def sync_sales_from_odc(conn, odc: dict, old_rate=None):
     )
     src = {((it.get("sku") or ""), (it.get("product_name") or "")): it for it in (odc.get("items") or [])}
     for so in sales:
+        extras = _extra_odc_ids(so.get("linked_odc_ids"), so["purchase_order_id"])
+        if extras:
+            continue
         rows = db.rows(
             conn.execute("SELECT * FROM sales_order_items WHERE sales_order_id=?", (so["id"],))
         )
@@ -440,11 +529,35 @@ def cancel_odc(conn, user: dict, odc_id: int):
 
 
 def save_sales(conn, user: dict, data: dict) -> dict:
-    po = odc_with_items(conn, int(data["purchase_order_id"]))
-    if not po:
-        raise HTTPException(404, "Ordem de compra não encontrada.")
-    if po["status"] == "cancelado":
-        raise HTTPException(400, "A ordem de compra está cancelada.")
+    raw_ids = data.get("purchase_order_ids")
+    ids = []
+    if isinstance(raw_ids, list):
+        for item in raw_ids:
+            try:
+                n = int(item)
+            except (TypeError, ValueError):
+                continue
+            if n and n not in ids:
+                ids.append(n)
+    if not ids and data.get("purchase_order_id"):
+        ids = [int(data["purchase_order_id"])]
+    if not ids:
+        raise HTTPException(400, "Escolha ao menos uma ordem de compra.")
+    so_id = data.get("id")
+    existing = None
+    if so_id:
+        existing = db.one(conn.execute("SELECT * FROM sales_orders WHERE id = ?", (so_id,)))
+        if not existing:
+            raise HTTPException(404, "Pedido não encontrado.")
+        if existing["status"] == "cancelado":
+            raise HTTPException(400, "Pedido cancelado.")
+        primary = int(existing["purchase_order_id"])
+        if primary not in ids:
+            ids.insert(0, primary)
+    orders = load_sales_odcs(conn, ids)
+    po = next(o for o in orders if o["id"] == (int(existing["purchase_order_id"]) if existing else orders[0]["id"]))
+    extras = [o["id"] for o in orders if o["id"] != po["id"]]
+    linked = json.dumps(extras) if extras else None
     items = data.get("items") or []
     if not items:
         raise HTTPException(400, "Informe os valores de venda.")
@@ -460,30 +573,18 @@ def save_sales(conn, user: dict, data: dict) -> dict:
         terms = (po.get("payment_terms") or "").strip() or (f"{days} dias" if days else "")
     prorata = flag_prorata(data)
     sale_total = sum(float(it["qty"]) * float(it["unit_price_brl"]) for it in items)
-    memo = build_memo(
-        compute_odc(
-            po["items"], po["dollar_rate"], po["discount_pct"], po["client_type"],
-            po["hubgov_credit_pct"], po["credit_used"],
-        ),
-        po["dollar_rate"], po["discount_pct"], po["client_type"], po["credit_used"],
-    )
-    so_id = data.get("id")
+    memo, credit_used, credit_generated = combined_sales_memo(orders)
     if so_id:
-        existing = db.one(conn.execute("SELECT * FROM sales_orders WHERE id = ?", (so_id,)))
-        if not existing:
-            raise HTTPException(404, "Pedido não encontrado.")
-        if existing["status"] == "cancelado":
-            raise HTTPException(400, "Pedido cancelado.")
         conn.execute(
             """UPDATE sales_orders SET order_date=?, client_type=?, contract_number=?, proposal_number=?,
                acceptance_date=?, margin_pct=?, seller_name=?, finance_contact_name=?, finance_contact=?,
                contact_origin=?, payment_term_days=?, payment_terms=?, prorata=?, calculation_memo=?,
-               credit_used=?, credit_generated=?, sale_total_brl=?, updated_at=datetime('now') WHERE id=?""",
+               credit_used=?, credit_generated=?, sale_total_brl=?, linked_odc_ids=?, updated_at=datetime('now') WHERE id=?""",
             (
                 data["order_date"], data["client_type"], data.get("contract_number"), data.get("proposal_number"),
                 data.get("acceptance_date"), data.get("margin_pct") or 0, data.get("seller_name") or user["name"],
                 data.get("finance_contact_name"), data.get("finance_contact"), origin,
-                days, terms, prorata, memo, po["credit_used"], po["credit_generated"], sale_total, so_id,
+                days, terms, prorata, memo, credit_used, credit_generated, sale_total, linked, so_id,
             ),
         )
         conn.execute("DELETE FROM sales_order_items WHERE sales_order_id = ?", (so_id,))
@@ -494,14 +595,14 @@ def save_sales(conn, user: dict, data: dict) -> dict:
                  number, seq, purchase_order_id, order_date, client_type, contract_number, proposal_number,
                  acceptance_date, margin_pct, seller_id, seller_name, finance_contact_name, finance_contact,
                  contact_origin, payment_term_days, payment_terms, prorata, calculation_memo, credit_used,
-                 credit_generated, sale_total_brl, created_by
-               ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 credit_generated, sale_total_brl, linked_odc_ids, created_by
+               ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 number, seq, po["id"], data["order_date"], data["client_type"], data.get("contract_number"),
                 data.get("proposal_number"), data.get("acceptance_date"), data.get("margin_pct") or 0,
                 user["id"], data.get("seller_name") or user["name"], data.get("finance_contact_name"),
-                data.get("finance_contact"), origin, days, terms, prorata, memo, po["credit_used"],
-                po["credit_generated"], sale_total, user["id"],
+                data.get("finance_contact"), origin, days, terms, prorata, memo, credit_used,
+                credit_generated, sale_total, linked, user["id"],
             ),
         )
         so_id = cur.lastrowid

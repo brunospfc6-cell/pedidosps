@@ -49,6 +49,7 @@ def init_db():
     add_col("sales_orders", "contact_origin", "TEXT")
     add_col("sales_orders", "payment_terms", "TEXT")
     add_col("sales_orders", "prorata", "INTEGER NOT NULL DEFAULT 0")
+    add_col("sales_orders", "linked_odc_ids", "TEXT")
     add_col("purchase_orders", "payment_terms", "TEXT")
     add_col("purchase_orders", "prorata", "INTEGER NOT NULL DEFAULT 0")
     add_col("hubgov_ledger", "notes", "TEXT")

@@ -507,7 +507,7 @@ def list_sales(request: Request):
     u = current_user(request)
     conn = db.get_conn()
     if u["role"] == "vendedor":
-        return db.rows(
+        rows = db.rows(
             conn.execute(
                 """SELECT so.*, po.number AS purchase_order_number, po.client_name
                    FROM sales_orders so JOIN purchase_orders po ON po.id = so.purchase_order_id
@@ -515,13 +515,15 @@ def list_sales(request: Request):
                 (u["id"],),
             )
         )
-    return db.rows(
-        conn.execute(
-            """SELECT so.*, po.number AS purchase_order_number, po.client_name
-               FROM sales_orders so JOIN purchase_orders po ON po.id = so.purchase_order_id
-               ORDER BY so.seq DESC"""
+    else:
+        rows = db.rows(
+            conn.execute(
+                """SELECT so.*, po.number AS purchase_order_number, po.client_name
+                   FROM sales_orders so JOIN purchase_orders po ON po.id = so.purchase_order_id
+                   ORDER BY so.seq DESC"""
+            )
         )
-    )
+    return [services.attach_sales_odcs(conn, row) for row in rows]
 
 
 @app.get("/api/vendas/{so_id}")
@@ -553,13 +555,19 @@ def word_sale(request: Request, so_id: int):
     order = services.sales_with_items(db.get_conn(), so_id)
     if not order:
         raise HTTPException(404, "Pedido não encontrado.")
+    ids = order.get("purchase_order_ids") or [order["purchase_order_id"]]
+    marks = ",".join("?" for _ in ids)
     body = sales_html(
-        order,
+        {**order, "purchase_order_number": order.get("odc_label") or order.get("purchase_order_number")},
         order["items"],
         db.rows(
             db.get_conn().execute(
-                "SELECT sku, product_name, list_price_usd FROM purchase_order_items WHERE purchase_order_id=? ORDER BY id",
-                (order["purchase_order_id"],),
+                f"""SELECT i.sku, i.product_name, i.list_price_usd, po.number AS odc_number
+                    FROM purchase_order_items i
+                    JOIN purchase_orders po ON po.id = i.purchase_order_id
+                    WHERE i.purchase_order_id IN ({marks})
+                    ORDER BY po.seq, i.id""",
+                tuple(ids),
             )
         ),
     )
@@ -693,7 +701,7 @@ def export_xlsx(request: Request):
         conn.execute(
             """SELECT so.number, so.order_date, so.margin_pct, so.status, so.client_type, po.number AS odc,
                       po.client_name, so.sale_total_brl, po.net_total_brl,
-                      po.credit_generated, po.credit_used, so.seller_name
+                      po.credit_generated, po.credit_used, so.seller_name, so.linked_odc_ids, so.purchase_order_id
                FROM sales_orders so
                JOIN purchase_orders po ON po.id = so.purchase_order_id
                ORDER BY so.seq"""
@@ -718,18 +726,35 @@ def export_xlsx(request: Request):
     ws.title = "Gestão e Análise"
     ws.append(headers)
     for r in rows:
+        extras = services._extra_odc_ids(r.get("linked_odc_ids"), r["purchase_order_id"])
+        odc_label = r["odc"]
+        net = float(r["net_total_brl"] or 0)
+        generated = float(r["credit_generated"] or 0)
+        used = float(r["credit_used"] or 0)
+        if extras:
+            marks = ",".join("?" for _ in extras)
+            more = db.rows(
+                conn.execute(
+                    f"SELECT number, net_total_brl, credit_generated, credit_used FROM purchase_orders WHERE id IN ({marks})",
+                    tuple(extras),
+                )
+            )
+            odc_label = " · ".join([r["odc"]] + [m["number"] for m in more])
+            net += sum(float(m["net_total_brl"] or 0) for m in more)
+            generated += sum(float(m["credit_generated"] or 0) for m in more)
+            used += sum(float(m["credit_used"] or 0) for m in more)
         ws.append([
             r["number"],
             _excel_date(r["order_date"]),
             float(r["margin_pct"] or 0),
             _STATUS_PV.get(r["status"], r["status"] or ""),
             _TIPO_CLIENTE.get(r["client_type"], r["client_type"] or ""),
-            r["odc"],
+            odc_label,
             r["client_name"] or "",
             float(r["sale_total_brl"] or 0),
-            float(r["net_total_brl"] or 0),
-            float(r["credit_generated"] or 0),
-            float(r["credit_used"] or 0),
+            net,
+            generated,
+            used,
             r["seller_name"] or "",
         ])
     for cell in ws[1]:

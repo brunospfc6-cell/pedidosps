@@ -156,7 +156,9 @@ function nav() {
 }
 
 function shell(html) {
-  return `<div class="shell">
+  const hash = location.hash || "#/";
+  const tone = hash.startsWith("#/odc") ? "tone-odc" : hash.startsWith("#/vendas") ? "tone-venda" : "";
+  return `<div class="shell ${tone}">
     <div class="nav-scrim" id="scrim"></div>
     <aside class="sidebar">
       <div class="brand"><img src="/static/img/simbolo-ps.png" alt="Pro-Systems"></div>
@@ -274,7 +276,7 @@ async function renderHome() {
       ? `<table class="data"><thead><tr><th>Número</th><th>Cliente</th><th>Data</th><th>Status</th><th class="num">Valor</th></tr></thead><tbody>${list
           .map(
             (o) => `<tr>
-        <td><a class="btn outline sm" href="#/${kind}/${o.id}">${esc(o.number)}</a></td>
+        <td><a class="btn sm ${kind === "vendas" ? "venda" : "odc"}" href="#/${kind}/${o.id}">${esc(o.number)}</a></td>
         <td>${esc(o.client_name || "—")}</td>
         <td>${dateBR(o.order_date)}</td>
         <td>${badge(o.status)}</td>
@@ -325,7 +327,7 @@ async function renderOdcList() {
       ${rows
         .map(
           (o) => `<tr>
-            <td><a class="btn outline sm" href="#/odc/${o.id}">${esc(o.number)}</a></td>
+            <td><a class="btn sm odc" href="#/odc/${o.id}">${esc(o.number)}</a></td>
             <td>${esc(o.client_name || "—")}</td>
             <td>${o.client_type === "governo" ? "Governo" : "Privado"}</td>
             <td>${dateBR(o.order_date)}</td>
@@ -883,7 +885,7 @@ async function renderSalesList() {
       ${rows
         .map(
           (o) => `<tr>
-          <td><a class="btn outline sm" href="#/vendas/${o.id}">${esc(o.number)}</a></td>
+          <td><a class="btn sm venda" href="#/vendas/${o.id}">${esc(o.number)}</a></td>
           <td class="mono">${esc(o.odc_label || o.purchase_order_number)}</td>
           <td>${esc(o.client_name)}</td>
           <td>${esc(o.contact_origin || "—")}</td>
@@ -1257,7 +1259,7 @@ async function renderCredits() {
             <td>${dateBR(r.created_at)}</td>
             <td>${tipo}</td>
             <td class="mono">${esc(r.nf_number || r.generated_nf || "—")}</td>
-            <td>${r.purchase_order_id ? `<a class="btn outline sm" href="#/odc/${r.purchase_order_id}">${esc(r.purchase_order_number || "ODC")}</a>` : "—"}</td>
+            <td>${r.purchase_order_id ? `<a class="btn sm odc" href="#/odc/${r.purchase_order_id}">${esc(r.purchase_order_number || "ODC")}</a>` : "—"}</td>
             <td>${esc(cliente)}</td>
             <td class="num">${brl(r.amount)}</td>
             <td>${st}</td>

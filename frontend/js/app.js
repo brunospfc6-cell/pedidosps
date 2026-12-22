@@ -119,27 +119,40 @@ function badge(status) {
   return `<span class="badge ${cls}">${esc(label)}</span>`;
 }
 
+function ico(name) {
+  const paths = {
+    home: `<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>`,
+    bag: `<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a4 4 0 0 1 8 0v2"/>`,
+    list: `<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r=".8"/><circle cx="3.5" cy="12" r=".8"/><circle cx="3.5" cy="18" r=".8"/>`,
+    users: `<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>`,
+    coin: `<circle cx="12" cy="12" r="8"/><path d="M14.5 9.2c-.5-.7-1.4-1.2-2.5-1.2-1.7 0-2.7.9-2.7 2.1 0 1.2.8 1.8 2.7 2.2 1.9.4 2.8 1 2.8 2.3 0 1.3-1.1 2.2-2.8 2.2-1.1 0-2-.4-2.5-1.2"/>`,
+    box: `<path d="M21 8 12 3 3 8l9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>`,
+    refresh: `<path d="M21 12a9 9 0 1 1-2.2-5.8"/><path d="M21 3v6h-6"/>`,
+    user: `<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>`,
+    chart: `<path d="M4 19V5M4 19h16"/><path d="M8 16v-5M12 16V8M16 16v-3"/>`,
+  };
+  return `<svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name] || ""}</svg>`;
+}
+
 function nav() {
   const hash = location.hash || "#/";
-  const link = (href, label) => {
+  const link = (href, label, icon) => {
     const active = href === "#/" ? hash === "#/" : hash.startsWith(href);
-    return `<a href="${href}" class="${active ? "active" : ""}">${label}</a>`;
+    return `<a href="${href}" class="${active ? "active" : ""}" aria-label="${label}">${ico(icon)}<span class="tip">${label}</span></a>`;
   };
   const operacao = [
-    ["#/", "Início"],
-    ["#/odc", "Ordens de Compra"],
-    ["#/vendas", "Pedidos de Venda"],
-    ["#/clientes", "Clientes"],
-    ["#/creditos", "Crédito Pars"],
+    ["#/", "Início", "home"],
+    ["#/odc", "Ordens de Compra", "bag"],
+    ["#/vendas", "Pedidos de Venda", "list"],
+    ["#/clientes", "Clientes", "users"],
+    ["#/creditos", "Crédito Pars", "coin"],
   ];
   const gestao = [];
   if (me.role === "administrador") {
-    gestao.push(["#/produtos", "Produtos e Preços"], ["#/atualizacoes", "Atualizações"], ["#/usuarios", "Usuários"]);
+    gestao.push(["#/produtos", "Produtos e Preços", "box"], ["#/atualizacoes", "Atualizações", "refresh"], ["#/usuarios", "Usuários", "user"]);
   }
-  if (me.role === "administrador" || me.role === "diretor") gestao.push(["#/gestao", "Gestão e Análise"]);
-  return `<p class="nav-label">Operação</p>${operacao.map(([href, label]) => link(href, label)).join("")}${
-    gestao.length ? `<p class="nav-label">Gestão</p>${gestao.map(([href, label]) => link(href, label)).join("")}` : ""
-  }`;
+  if (me.role === "administrador" || me.role === "diretor") gestao.push(["#/gestao", "Gestão e Análise", "chart"]);
+  return `${operacao.map((row) => link(...row)).join("")}${gestao.length ? `<div class="nav-sep"></div>${gestao.map((row) => link(...row)).join("")}` : ""}`;
 }
 
 function shell(html) {
@@ -148,7 +161,7 @@ function shell(html) {
     <aside class="sidebar">
       <div class="brand"><img src="/static/img/simbolo-ps.png" alt="Pro-Systems"></div>
       <nav class="nav">${nav()}</nav>
-      <div class="side-user">${esc(me.name)}<br><small>${esc(me.role_label)}</small></div>
+      <div class="side-user"><span class="avatar">${esc((me.name || "?").trim().charAt(0).toUpperCase())}</span><span class="tip">${esc(me.name)}<small>${esc(me.role_label)}</small></span></div>
     </aside>
     <div class="main">
       <header class="topbar">

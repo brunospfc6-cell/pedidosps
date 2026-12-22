@@ -34,16 +34,21 @@ h3 { font-family: var(--font); font-weight: 650; margin: 0; font-size: 16px; }
 a { color: inherit; }
 
 .shell { display: flex; min-height: 100vh; }
-.sidebar { width: 250px; background: var(--sidebar); color: var(--sidebar-fg); display: flex; flex-direction: column; flex-shrink: 0; }
-.brand { padding: 22px 18px 8px; }
-.brand img { height: 42px; width: 42px; display: block; object-fit: contain; }
-.nav { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 16px; flex: 1; }
-.nav-label { margin: 14px 12px 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--sidebar-muted); }
-.nav a { display: flex; align-items: center; height: 40px; padding: 0 12px; border-radius: 8px; color: var(--sidebar-muted); text-decoration: none; font-size: 14px; }
-.nav a.active, .nav a:hover { background: rgba(255,255,255,.08); color: var(--sidebar-fg); }
-.nav a.active { background: #1f4e57; color: #f6f3ec; box-shadow: inset 3px 0 0 #9ec4c0; }
-.side-user { border-top: 1px solid rgba(255,255,255,.08); padding: 14px 16px; font-size: 13px; }
-.side-user small { color: var(--sidebar-muted); }
+.sidebar { width: 76px; background: #101412; color: #d5ddd8; display: flex; flex-direction: column; flex-shrink: 0; overflow: visible; z-index: 40; }
+.brand { padding: 16px 0 8px; display: flex; justify-content: center; }
+.brand img { height: 40px; width: 40px; display: block; object-fit: contain; border-radius: 12px; }
+.nav { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0 12px; flex: 1; }
+.nav-sep { width: 28px; height: 1px; margin: 8px 0; background: rgba(255,255,255,.12); }
+.nav a { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; color: #aeb8b3; text-decoration: none; }
+.nav a:hover { background: rgba(255,255,255,.08); color: #f4f7f5; }
+.nav a.active { background: rgba(255,255,255,.12); color: #fff; }
+.nav-ico { width: 22px; height: 22px; display: block; }
+.tip { position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); background: #1b2220; color: #f4f7f5; padding: 7px 10px; border-radius: 8px; white-space: nowrap; font-size: 13px; line-height: 1.2; opacity: 0; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.28); z-index: 80; }
+.nav a:hover .tip, .nav a:focus-visible .tip, .side-user:hover .tip, .side-user:focus-within .tip { opacity: 1; }
+.side-user { position: relative; display: flex; justify-content: center; border-top: 1px solid rgba(255,255,255,.08); padding: 12px 0 16px; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); color: #f4f7f5; font-size: 14px; font-weight: 650; }
+.side-user .tip { display: flex; flex-direction: column; gap: 2px; }
+.side-user .tip small { color: #aeb8b3; font-size: 11px; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .topbar { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 90%, transparent); }
 .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: var(--accent); color: #163e45; }
@@ -81,9 +86,15 @@ a { color: inherit; }
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 60;
-    width: min(280px, 88vw);
+    width: min(260px, 88vw);
     height: 100vh;
+    align-items: stretch;
   }
+  .nav { align-items: stretch; padding: 8px 12px 16px; }
+  .nav a { width: auto; height: 44px; justify-content: flex-start; gap: 12px; padding: 0 12px; }
+  .tip { position: static; transform: none; opacity: 1; background: none; box-shadow: none; padding: 0; color: inherit; }
+  .side-user { justify-content: flex-start; gap: 10px; padding: 14px 16px; }
+  .side-user .tip { display: flex; }
   body.nav-open .sidebar { display: flex; z-index: 60; }
   body.nav-open .nav-scrim {
     display: block;

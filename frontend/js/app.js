@@ -271,15 +271,14 @@ async function renderHome() {
   const monthName = y && m ? new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }) : "";
   const moves = (list, kind, moneyKey) =>
     list.length
-      ? `<table class="data"><thead><tr><th>Número</th><th>Cliente</th><th>Data</th><th>Status</th><th class="num">Valor</th>${kind === "vendas" ? "<th></th>" : ""}</tr></thead><tbody>${list
+      ? `<table class="data"><thead><tr><th>Número</th><th>Cliente</th><th>Data</th><th>Status</th><th class="num">Valor</th></tr></thead><tbody>${list
           .map(
             (o) => `<tr>
-        <td class="mono">${kind === "vendas" ? esc(o.number) : `<a href="#/odc/${o.id}">${esc(o.number)}</a>`}</td>
+        <td><a class="btn outline sm" href="#/${kind}/${o.id}">${esc(o.number)}</a></td>
         <td>${esc(o.client_name || "—")}</td>
         <td>${dateBR(o.order_date)}</td>
         <td>${badge(o.status)}</td>
         <td class="num">${brl(o[moneyKey])}</td>
-        ${kind === "vendas" ? `<td><a class="btn outline sm" href="#/vendas/${o.id}">Abrir</a></td>` : ""}
       </tr>`,
           )
           .join("")}</tbody></table>`
@@ -322,17 +321,16 @@ async function renderHome() {
 async function renderOdcList() {
   const rows = await api("/api/odc");
   const body = rows.length
-    ? `<table class="data"><thead><tr><th>Número</th><th>Cliente</th><th>Tipo</th><th>Data</th><th>Status</th><th class="num">Líquido</th><th>Ação</th></tr></thead><tbody>
+    ? `<table class="data"><thead><tr><th>Número</th><th>Cliente</th><th>Tipo</th><th>Data</th><th>Status</th><th class="num">Líquido</th></tr></thead><tbody>
       ${rows
         .map(
           (o) => `<tr>
-            <td class="mono"><a href="#/odc/${o.id}">${esc(o.number)}</a></td>
+            <td><a class="btn outline sm" href="#/odc/${o.id}">${esc(o.number)}</a></td>
             <td>${esc(o.client_name || "—")}</td>
             <td>${o.client_type === "governo" ? "Governo" : "Privado"}</td>
             <td>${dateBR(o.order_date)}</td>
             <td>${badge(o.status)}</td>
             <td class="num">${brl(o.net_total_brl)}</td>
-            <td><a class="btn outline sm" href="#/odc/${o.id}">Abrir</a></td>
           </tr>`,
         )
         .join("")}</tbody></table>`
@@ -881,11 +879,11 @@ function itemRow(it = {}, prorata = false, rate = 0, canRemove = true, fallbackD
 async function renderSalesList() {
   const rows = await api("/api/vendas");
   const body = rows.length
-    ? `<table class="data"><thead><tr><th>Número</th><th>ODC</th><th>Cliente</th><th>Origem</th><th>Tipo</th><th>Data</th><th>Status</th><th class="num">Total</th><th></th></tr></thead><tbody>
+    ? `<table class="data"><thead><tr><th>Número</th><th>ODC</th><th>Cliente</th><th>Origem</th><th>Tipo</th><th>Data</th><th>Status</th><th class="num">Total</th></tr></thead><tbody>
       ${rows
         .map(
           (o) => `<tr>
-          <td class="mono">${esc(o.number)}</td>
+          <td><a class="btn outline sm" href="#/vendas/${o.id}">${esc(o.number)}</a></td>
           <td class="mono">${esc(o.odc_label || o.purchase_order_number)}</td>
           <td>${esc(o.client_name)}</td>
           <td>${esc(o.contact_origin || "—")}</td>
@@ -893,7 +891,6 @@ async function renderSalesList() {
           <td>${dateBR(o.order_date)}</td>
           <td>${badge(o.status)}</td>
           <td class="num">${brl(o.sale_total_brl)}</td>
-          <td><a class="btn outline sm" href="#/vendas/${o.id}">Abrir</a></td>
         </tr>`,
         )
         .join("")}</tbody></table>`
@@ -1260,7 +1257,7 @@ async function renderCredits() {
             <td>${dateBR(r.created_at)}</td>
             <td>${tipo}</td>
             <td class="mono">${esc(r.nf_number || r.generated_nf || "—")}</td>
-            <td class="mono">${r.purchase_order_id ? `<a href="#/odc/${r.purchase_order_id}">${esc(r.purchase_order_number || "")}</a>` : "—"}</td>
+            <td>${r.purchase_order_id ? `<a class="btn outline sm" href="#/odc/${r.purchase_order_id}">${esc(r.purchase_order_number || "ODC")}</a>` : "—"}</td>
             <td>${esc(cliente)}</td>
             <td class="num">${brl(r.amount)}</td>
             <td>${st}</td>

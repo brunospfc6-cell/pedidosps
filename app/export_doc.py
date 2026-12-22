@@ -437,7 +437,7 @@ def sales_html(order: dict, items: list[dict], odc_items: list[dict] | None = No
         <p><strong>Valor Final: {_brl(total)}</strong></p>
         <p>Valor Final por extenso: {_esc(reais_extenso(total))}</p>
       </div>
-      {_signature("Diretora")}
+      {_signature("Diretora Comercial")}
     </div>
     """
 

@@ -252,7 +252,7 @@ export function salesDocumentHtml(order: SalesOrder) {
         <p><strong>Total da Venda: ${brl(order.saleTotalBrl)}</strong></p>
         <p class="muted">Contato interno (financeiro): ${escapeHtml(order.financeContactName || "—")} · ${escapeHtml(order.financeContact || "")}</p>
       </div>
-      ${signatureBlockHtml("Diretora")}
+      ${signatureBlockHtml("Diretora Comercial")}
     </div>
   `;
 }

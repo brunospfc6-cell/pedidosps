@@ -267,33 +267,53 @@ function renderLogin() {
 
 async function renderHome() {
   const d = await api("/api/dashboard");
-  const rows = (d.recent || [])
-    .map(
-      (o) => `<tr>
-        <td class="mono"><a href="#/odc/${o.id}">${esc(o.number)}</a></td>
+  const [y, m] = String(d.month || "").split("-");
+  const monthName = y && m ? new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }) : "";
+  const moves = (list, kind, moneyKey) =>
+    list.length
+      ? `<table class="data"><thead><tr><th>Número</th><th>Cliente</th><th>Data</th><th>Status</th><th class="num">Valor</th></tr></thead><tbody>${list
+          .map(
+            (o) => `<tr>
+        <td class="mono"><a href="#/${kind}/${o.id}">${esc(o.number)}</a></td>
         <td>${esc(o.client_name || "—")}</td>
         <td>${dateBR(o.order_date)}</td>
         <td>${badge(o.status)}</td>
-        <td class="num">${brl(o.net_total_brl)}</td>
+        <td class="num">${brl(o[moneyKey])}</td>
       </tr>`,
-    )
-    .join("");
+          )
+          .join("")}</tbody></table>`
+      : `<p class="empty">Nada por aqui ainda.</p>`;
+  const release = Number(d.credits_to_release || 0);
+  const pending = Number(d.pending_pars || 0);
+  const openSales = Number(d.open_sales || 0);
   app.innerHTML = shell(`
-    ${head("Painel", "Acompanhe ordens de compra, envios à PARS e o saldo de Crédito Pars.", `<a class="btn primary" href="#/odc/nova">Nova Ordem de Compra</a>`)}
-    <div class="grid g4">
-      <div class="card stat"><small>Ordens de Compra</small><strong>${d.odc_count}</strong></div>
-      <div class="card stat"><small>Pendente PARS</small><strong>${d.pending_pars}</strong></div>
-      <div class="card stat"><small>Vendas</small><strong>${brl(d.sales_total)}</strong></div>
-      <div class="card stat"><small>Saldo Crédito Pars</small><strong>${brl(d.credits.remaining)}</strong></div>
-    </div>
-    <h2 style="margin:28px 0 12px;font-size:22px">Pedidos Recentes</h2>
-    <div class="card"><div class="bd" style="padding:0">
-      ${
-        rows
-          ? `<table class="data"><thead><tr><th>Número</th><th>Cliente</th><th>Data</th><th>Status</th><th class="num">Líquido</th></tr></thead><tbody>${rows}</tbody></table>`
-          : `<p class="empty">Nenhuma ordem ainda. Crie a primeira ODC.</p>`
-      }
-    </div></div>
+    ${head("Início", "O que precisa de atenção hoje.", `<a class="btn primary" href="#/odc/nova">Nova Ordem de Compra</a>`)}
+    <section class="home-block">
+      <h2>Para fazer agora</h2>
+      <div class="grid g3">
+        <a class="card action-card${pending ? "" : " is-zero"}" href="#/odc"><small>Envio à PARS</small><strong>${pending}</strong><span>${pending === 1 ? "ordem pendente" : "ordens pendentes"}</span></a>
+        <a class="card action-card${release ? "" : " is-zero"}" href="#/creditos"><small>Crédito Pars</small><strong>${brl(d.credits?.pending || 0)}</strong><span>${release ? `${release} ${release === 1 ? "nota a liberar" : "notas a liberar"}` : "nada a liberar"}</span></a>
+        <a class="card action-card${openSales ? "" : " is-zero"}" href="#/vendas"><small>Pedidos de venda</small><strong>${openSales}</strong><span>${openSales === 1 ? "pedido em aberto" : "pedidos em aberto"}</span></a>
+      </div>
+    </section>
+    <section class="home-block">
+      <h2>Este mês${monthName ? ` · ${monthName}` : ""}</h2>
+      <div class="grid g3">
+        <div class="card stat"><small>Vendas</small><strong>${brl(d.month_sales)}</strong></div>
+        <div class="card stat"><small>Compras</small><strong>${brl(d.month_purchases)}</strong></div>
+        <div class="card stat"><small>Saldo Crédito Pars</small><strong>${brl(d.credits?.remaining || 0)}</strong></div>
+      </div>
+    </section>
+    <section class="home-block grid g2">
+      <div>
+        <h2>Últimas ordens de compra</h2>
+        <div class="card"><div class="bd" style="padding:0">${moves(d.recent_odc || [], "odc", "net_total_brl")}</div></div>
+      </div>
+      <div>
+        <h2>Últimos pedidos de venda</h2>
+        <div class="card"><div class="bd" style="padding:0">${moves(d.recent_sales || [], "vendas", "sale_total_brl")}</div></div>
+      </div>
+    </section>
   `);
   bindShell();
 }

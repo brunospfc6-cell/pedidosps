@@ -583,24 +583,45 @@ def word_sale(request: Request, so_id: int):
 def dashboard(request: Request):
     current_user(request)
     conn = db.get_conn()
-    odc_count = conn.execute("SELECT COUNT(*) AS n FROM purchase_orders WHERE status!='cancelado'").fetchone()["n"]
+    month = date.today().strftime("%Y-%m")
     pending = conn.execute("SELECT COUNT(*) AS n FROM purchase_orders WHERE status='pendente_envio'").fetchone()["n"]
-    sales_total = conn.execute(
-        "SELECT COALESCE(SUM(sale_total_brl),0) AS n FROM sales_orders WHERE status!='cancelado'"
+    open_sales = conn.execute("SELECT COUNT(*) AS n FROM sales_orders WHERE status='aberto'").fetchone()["n"]
+    month_sales = conn.execute(
+        "SELECT COALESCE(SUM(sale_total_brl),0) AS n FROM sales_orders WHERE status!='cancelado' AND substr(order_date,1,7)=?",
+        (month,),
+    ).fetchone()["n"]
+    month_purchases = conn.execute(
+        "SELECT COALESCE(SUM(net_total_brl),0) AS n FROM purchase_orders WHERE status!='cancelado' AND substr(order_date,1,7)=?",
+        (month,),
+    ).fetchone()["n"]
+    release_count = conn.execute(
+        "SELECT COUNT(*) AS n FROM hubgov_ledger WHERE kind='generated' AND COALESCE(enabled,1)=0"
     ).fetchone()["n"]
     credits = services.credit_summary(conn)
-    recent = db.rows(
+    recent_odc = db.rows(
         conn.execute(
-            """SELECT po.*, s.name AS supplier_name FROM purchase_orders po
-               JOIN suppliers s ON s.id=po.supplier_id ORDER BY po.seq DESC LIMIT 8"""
+            """SELECT id, number, client_name, order_date, status, net_total_brl
+               FROM purchase_orders ORDER BY seq DESC LIMIT 5"""
+        )
+    )
+    recent_sales = db.rows(
+        conn.execute(
+            """SELECT so.id, so.number, so.order_date, so.status, so.sale_total_brl, po.client_name
+               FROM sales_orders so
+               LEFT JOIN purchase_orders po ON po.id = so.purchase_order_id
+               ORDER BY so.seq DESC LIMIT 5"""
         )
     )
     return {
-        "odc_count": odc_count,
+        "month": month,
         "pending_pars": pending,
-        "sales_total": sales_total,
+        "open_sales": open_sales,
+        "credits_to_release": release_count,
+        "month_sales": month_sales,
+        "month_purchases": month_purchases,
         "credits": credits,
-        "recent": recent,
+        "recent_odc": recent_odc,
+        "recent_sales": recent_sales,
     }
 
 

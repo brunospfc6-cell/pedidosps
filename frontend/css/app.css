@@ -113,6 +113,14 @@ a { color: inherit; }
 .stat { padding: 18px 20px; }
 .stat small { color: var(--muted); font-size: 12px; }
 .stat strong { display: block; font-family: var(--display); font-size: 26px; margin-top: 6px; }
+.home-block { margin-top: 28px; }
+.home-block > h2, .home-block h2 { font-family: var(--font); font-size: 15px; font-weight: 650; margin: 0 0 12px; }
+.action-card { display: block; text-decoration: none; padding: 18px 20px; color: inherit; }
+.action-card small { color: var(--muted); font-size: 12px; }
+.action-card strong { display: block; font-family: var(--display); font-size: 28px; margin-top: 8px; }
+.action-card span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.action-card:hover { border-color: var(--primary); }
+.action-card.is-zero strong { color: var(--muted); }
 
 table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.data th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 500; padding: 10px 16px; border-bottom: 1px solid var(--border); }

@@ -120,31 +120,33 @@ function badge(status) {
 }
 
 function nav() {
-  const items = [
+  const hash = location.hash || "#/";
+  const link = (href, label) => {
+    const active = href === "#/" ? hash === "#/" : hash.startsWith(href);
+    return `<a href="${href}" class="${active ? "active" : ""}">${label}</a>`;
+  };
+  const operacao = [
     ["#/", "Início"],
     ["#/odc", "Ordens de Compra"],
     ["#/vendas", "Pedidos de Venda"],
     ["#/clientes", "Clientes"],
     ["#/creditos", "Crédito Pars"],
   ];
+  const gestao = [];
   if (me.role === "administrador") {
-    items.push(["#/produtos", "Produtos e Preços"], ["#/atualizacoes", "Atualizações"], ["#/usuarios", "Usuários"]);
+    gestao.push(["#/produtos", "Produtos e Preços"], ["#/atualizacoes", "Atualizações"], ["#/usuarios", "Usuários"]);
   }
-  if (me.role === "administrador" || me.role === "diretor") items.push(["#/gestao", "Gestão e Análise"]);
-  const hash = location.hash || "#/";
-  return items
-    .map(([href, label]) => {
-      const active = href === "#/" ? hash === "#/" : hash.startsWith(href);
-      return `<a href="${href}" class="${active ? "active" : ""}">${label}</a>`;
-    })
-    .join("");
+  if (me.role === "administrador" || me.role === "diretor") gestao.push(["#/gestao", "Gestão e Análise"]);
+  return `<p class="nav-label">Operação</p>${operacao.map(([href, label]) => link(href, label)).join("")}${
+    gestao.length ? `<p class="nav-label">Gestão</p>${gestao.map(([href, label]) => link(href, label)).join("")}` : ""
+  }`;
 }
 
 function shell(html) {
   return `<div class="shell">
     <div class="nav-scrim" id="scrim"></div>
     <aside class="sidebar">
-      <div class="brand"><div class="logo-wrap"><img src="/static/img/logo-prosystems.png" alt="Pro-Systems"></div></div>
+      <div class="brand"><img src="/static/img/simbolo-ps.png" alt="Pro-Systems"></div>
       <nav class="nav">${nav()}</nav>
       <div class="side-user">${esc(me.name)}<br><small>${esc(me.role_label)}</small></div>
     </aside>
@@ -153,7 +155,6 @@ function shell(html) {
         <div class="row-actions">
           <button class="btn ghost sm menu-btn" id="menu" type="button">Menu</button>
           <img class="top-logo" src="/static/img/logo-prosystems.png" alt="Pro-Systems">
-          <span class="muted hide-sm">Controle de Compras e Vendas</span>
         </div>
         <div class="row-actions">
           <span class="badge">${esc(me.role_label)}</span>
@@ -465,6 +466,8 @@ function drawOdc(o, suppliers, products, credits) {
     <h1 style="margin:4px 0 18px">${o.id ? "Ordem de Compra " + esc(o.number) : "Nova Ordem de Compra"}</h1>
     <fieldset ${locked ? "disabled" : ""}>
     <form id="odc">
+      <div class="odc-layout">
+      <div class="odc-main">
       <div class="card" style="margin-bottom:16px"><div class="hd"><h3>1. Dados Básicos</h3></div><div class="bd grid g3">
         <div class="field"><label>Número do Pedido</label><input value="${esc(o.number || "")}" disabled></div>
         <div class="field"><label>Data do Pedido</label><input name="order_date" type="date" value="${esc(o.order_date || today())}"></div>
@@ -508,7 +511,6 @@ function drawOdc(o, suppliers, products, credits) {
             <p class="muted" style="margin:8px 0 0">Disponível para uso: ${brl(credits.summary?.remaining || 0)}${(credits.summary?.pending || 0) > 0 ? ` · Pendente de habilitação: ${brl(credits.summary.pending)}` : ""}</p>
           </div>
         </div>
-        <div id="totais"></div>
       </div></div>
       <div class="card" style="margin-bottom:16px"><div class="hd"><h3>3. Dados do Cliente</h3></div><div class="bd grid g2">
         <div class="field"><label>CSN</label><input name="client_csn" value="${esc(o.client_csn || "")}"></div>
@@ -534,6 +536,9 @@ function drawOdc(o, suppliers, products, credits) {
       }
       <div class="card" style="margin-bottom:16px"><div class="hd"><h3>Assinatura</h3></div>
         <div class="bd"><div class="sig"><div class="id">Diretor<br>Pro-Systems Informática Ltda.<br>CNPJ 03.620.200/0001-35</div></div></div></div>
+      </div>
+      <aside class="odc-summary" id="totais"></aside>
+      </div>
     </form>
     </fieldset>
     ${

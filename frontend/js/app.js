@@ -1205,6 +1205,48 @@ async function renderClients() {
   });
 }
 
+function creditoChave(r) {
+  const nf = String(r.nf_number || r.generated_nf || "").trim();
+  if (nf) return nf;
+  const notes = r.notes || "";
+  if (!r.purchase_order_id && r.kind === "generated" && notes.startsWith("Saldo inicial")) return "Saldo inicial";
+  return "id:" + r.id;
+}
+
+function creditoRestante(ledger, row) {
+  const usados = {};
+  for (const r of ledger || []) {
+    if (r.kind !== "used") continue;
+    const nf = String(r.nf_number || "").trim() || "Saldo inicial";
+    usados[nf] = (usados[nf] || 0) + Number(r.amount || 0);
+  }
+  const grupos = {};
+  for (const r of ledger || []) {
+    if (r.kind !== "generated") continue;
+    const k = creditoChave(r);
+    (grupos[k] || (grupos[k] = [])).push(r);
+  }
+  const resto = {};
+  for (const [k, rows] of Object.entries(grupos)) {
+    rows.sort((a, b) => Number(a.id) - Number(b.id));
+    let falta = usados[k] || 0;
+    for (const r of rows) {
+      const notes = r.notes || "";
+      const inicial = !r.purchase_order_id && notes.startsWith("Saldo inicial");
+      const enabled = r.enabled === 1 || r.enabled === true || (r.enabled == null && inicial);
+      const amt = Number(r.amount || 0);
+      if (!enabled) {
+        resto[r.id] = null;
+        continue;
+      }
+      const consumido = Math.min(amt, Math.max(0, falta));
+      falta -= consumido;
+      resto[r.id] = Math.round((amt - consumido) * 100) / 100;
+    }
+  }
+  return resto[row.id] ?? 0;
+}
+
 async function renderCredits() {
   const d = await api("/api/credits");
   const clients = await api("/api/clients").catch(() => []);
@@ -1235,7 +1277,7 @@ async function renderCredits() {
       </select>
     </div><div class="bd" style="padding:0;overflow:auto">
       <table class="data" id="cred-table"><thead><tr>
-        <th>Data</th><th>Tipo</th><th>NF geradora</th><th>Pedido</th><th>Cliente</th><th class="num">Valor</th><th>Status</th>${admin ? "<th></th>" : ""}
+        <th>Data</th><th>Tipo</th><th>NF geradora</th><th>Pedido</th><th>Cliente</th><th class="num">Valor</th><th class="num">Disponível</th><th>Status</th>${admin ? "<th></th>" : ""}
       </tr></thead>
       <tbody>${(d.ledger || [])
         .map((r) => {
@@ -1249,6 +1291,7 @@ async function renderCredits() {
           const st = r.kind === "used" ? badge("enviado_pars").replace("Enviado à PARS", "Usado") : pending
             ? `<span class="badge warn">A Liberar</span>`
             : `<span class="badge ok">Disponível</span>`;
+          const disponivel = r.kind === "generated" ? (pending ? "—" : brl(creditoRestante(d.ledger, r))) : "—";
           const acts = admin && r.kind === "generated"
             ? `<div class="row-actions">
                 ${pending ? `<button class="btn primary sm hgen" data-id="${r.id}" data-nf="${esc(r.nf_number || r.generated_nf || "")}">Habilitar</button>` : ""}
@@ -1262,6 +1305,7 @@ async function renderCredits() {
             <td>${r.purchase_order_id ? `<a class="btn sm odc" href="#/odc/${r.purchase_order_id}">${esc(r.purchase_order_number || "ODC")}</a>` : "—"}</td>
             <td>${esc(cliente)}</td>
             <td class="num">${brl(r.amount)}</td>
+            <td class="num">${disponivel}</td>
             <td>${st}</td>
             ${admin ? `<td>${acts}</td>` : ""}
           </tr>`;
